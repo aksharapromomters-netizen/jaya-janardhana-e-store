@@ -4,14 +4,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { subscriptionService, SubscriptionData } from '@/services/subscriptionService';
+// Import removed
 import { useToast } from '@/hooks/use-toast';
 
 export default function Subscribe() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
-  
+
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -32,31 +32,60 @@ export default function Subscribe() {
     setLoading(true);
 
     try {
-      const subscriptionData: SubscriptionData = {
-        customer_name: formData.name,
-        customer_email: formData.email,
-        customer_phone: formData.phone,
-        shipping_address: formData.address,
-        city: formData.city,
-        state: formData.state,
-        pincode: formData.pincode,
+      // Step 1: Create order from Netlify function
+      const orderResponse = await fetch("/.netlify/functions/create-order", {
+        method: "POST",
+        body: JSON.stringify({ amount: 45000 }) // Send ₹450 = 45000 paise
+      });
+      const order = await orderResponse.json();
+
+      const options = {
+        key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+        amount: order.amount,
+        currency: order.currency,
+        order_id: order.id,
+        name: "Jaya Janardhana",
+        description: "Monthly Pooja Kit Subscription",
+        handler: async function (response: any) {
+
+          // Step 2: Verify payment server-side
+          const verifyResponse = await fetch("/.netlify/functions/verify-payment", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...response,
+              formData
+            }),
+          });
+
+          const result = await verifyResponse.json();
+
+          if (result.success) {
+            toast({
+              title: "Subscription Activated",
+              description: "Payment successful and subscription created.",
+            });
+            navigate("/");
+          } else {
+            toast({
+              title: "Payment Verification Failed",
+              variant: "destructive",
+            });
+          }
+        },
+        theme: {
+          color: "#6B1F1F"
+        }
       };
 
-      await subscriptionService.createSubscription(subscriptionData);
-      
-      toast({
-        title: "Subscription Activated",
-        description: "Subscription activated. First delivery scheduled.",
-      });
-      
-      setTimeout(() => {
-        navigate('/');
-      }, 2000); // Redirect after showing the success message
+      const rzp = new (window as any).Razorpay(options);
+      rzp.open();
+
     } catch (error) {
-      console.error('Error creating subscription:', error);
+      console.error(error);
       toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to create subscription",
+        title: "Payment Failed",
+        description: "Something went wrong. Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -85,7 +114,7 @@ export default function Subscribe() {
                   placeholder="Enter your full name"
                 />
               </div>
-              
+
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input
@@ -98,7 +127,7 @@ export default function Subscribe() {
                   placeholder="Enter your email"
                 />
               </div>
-              
+
               <div className="space-y-2">
                 <Label htmlFor="phone">Phone</Label>
                 <Input
@@ -110,7 +139,7 @@ export default function Subscribe() {
                   placeholder="Enter your phone number"
                 />
               </div>
-              
+
               <div className="space-y-2">
                 <Label htmlFor="pincode">Pincode</Label>
                 <Input
@@ -122,7 +151,7 @@ export default function Subscribe() {
                   placeholder="Enter your pincode"
                 />
               </div>
-              
+
               <div className="space-y-2">
                 <Label htmlFor="city">City</Label>
                 <Input
@@ -134,7 +163,7 @@ export default function Subscribe() {
                   placeholder="Enter your city"
                 />
               </div>
-              
+
               <div className="space-y-2">
                 <Label htmlFor="state">State</Label>
                 <Input
@@ -147,7 +176,7 @@ export default function Subscribe() {
                 />
               </div>
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="address">Address</Label>
               <Input
@@ -159,10 +188,10 @@ export default function Subscribe() {
                 placeholder="Enter your full address"
               />
             </div>
-            
+
             <div className="pt-4">
-              <Button 
-                type="submit" 
+              <Button
+                type="submit"
                 className="w-full bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 rounded-md text-sm font-medium transition-colors"
                 disabled={loading}
               >
@@ -170,7 +199,7 @@ export default function Subscribe() {
               </Button>
             </div>
           </form>
-          
+
           <div className="mt-6 pt-6 border-t">
             <h3 className="font-semibold mb-2">What's Included in Your Monthly Kit:</h3>
             <ul className="list-disc pl-5 space-y-1 text-sm text-muted-foreground">

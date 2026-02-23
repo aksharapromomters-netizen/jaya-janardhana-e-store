@@ -29,7 +29,7 @@ export default function Checkout() {
   const { items, getTotal, clearCart } = useCart();
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  
+
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -42,22 +42,57 @@ export default function Checkout() {
     paymentMethod: 'cod' as 'cod' | 'online',
   });
 
-  // PAYMENT GATEWAY PLACEHOLDER
-  // This function simulates online payment processing
-  // Replace with actual Razorpay integration later
+  // PAYMENT GATEWAY INTEGRATION
   const startOnlinePayment = async (formData: any, amount: number): Promise<boolean> => {
-    // Simulate payment processing delay
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    // For now, simulate success (later will connect to actual payment gateway)
-    // In real implementation, this would:
-    // 1. Create an order with the payment gateway
-    // 2. Redirect user to payment page
-    // 3. Handle payment success/failure callbacks
-    
-    // For simulation purposes, return true (success) by default
-    // In real implementation, this would depend on actual payment result
-    return true;
+    return new Promise(async (resolve) => {
+      try {
+        // Step 1: Create order from Netlify function
+        const orderResponse = await fetch("/.netlify/functions/create-order", {
+          method: "POST",
+          body: JSON.stringify({ amount: amount * 100 }) // Convert to paise
+        });
+
+        const order = await orderResponse.json();
+
+        const options = {
+          key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+          amount: order.amount,
+          currency: order.currency,
+          order_id: order.id,
+          name: "Jaya Janardhana",
+          description: "Order Payment",
+          handler: async function (response: any) {
+            // Step 2: Verify payment server-side
+            const verifyResponse = await fetch("/.netlify/functions/verify-order-payment", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(response),
+            });
+
+            const result = await verifyResponse.json();
+
+            if (result.success) {
+              resolve(true);
+            } else {
+              resolve(false);
+            }
+          },
+          theme: {
+            color: "#6B1F1F"
+          }
+        };
+
+        const rzp = new (window as any).Razorpay(options);
+        rzp.on('payment.failed', function (response: any) {
+          console.error("Payment failed", response.error);
+          resolve(false);
+        });
+        rzp.open();
+      } catch (error) {
+        console.error("Error starting payment", error);
+        resolve(false);
+      }
+    });
   };
 
   const total = getTotal();
@@ -82,6 +117,7 @@ export default function Checkout() {
         fieldErrors[issue.path[0]] = issue.message;
       });
       setErrors(fieldErrors);
+      toast.error("Please fill in all required fields correctly.");
       return;
     }
 
@@ -101,7 +137,7 @@ export default function Checkout() {
         // PAYMENT GATEWAY PLACEHOLDER
         // This will be replaced with actual Razorpay integration later
         const paymentSuccess = await startOnlinePayment(form, grandTotal);
-        
+
         if (paymentSuccess) {
           // Prepare order data
           const orderData = {
@@ -123,7 +159,7 @@ export default function Checkout() {
             product_id: item.isCustomKit ? null : item.productId,
             quantity: item.quantity,
             price: item.price,
-            name: item.isCustomKit 
+            name: item.isCustomKit
               ? `Custom Kit: ${item.kitItems?.map(k => `${k.name}×${k.quantity}`).join(', ')} `
               : item.name,
             image_url: item.imageUrl || '',
@@ -159,7 +195,7 @@ export default function Checkout() {
           product_id: item.isCustomKit ? null : item.productId,
           quantity: item.quantity,
           price: item.price,
-          name: item.isCustomKit 
+          name: item.isCustomKit
             ? `Custom Kit: ${item.kitItems?.map(k => `${k.name}×${k.quantity}`).join(', ')} `
             : item.name,
           image_url: item.imageUrl || '',
@@ -337,7 +373,7 @@ export default function Checkout() {
                       </div>
                     </Label>
                   </div>
-                  
+
                   <div className="flex items-center space-x-3 p-4 border border-border rounded-lg hover:border-primary transition-colors cursor-pointer">
                     <RadioGroupItem value="online" id="online" />
                     <Label htmlFor="online" className="flex items-center gap-3 cursor-pointer flex-1">
